@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ambagan — Capstone Fund Tracker</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --cream:#f5f0e8; --warm:#ede8dc; --paper:#faf7f2; --ink:#1a1612;
+  --brown:#3d2b1f; --rust:#c45c2e; --gold:#d4a43a; --sage:#4a6741;
+  --muted:#8a7968; --border:#d8d0c0;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{background:var(--cream);color:var(--ink);font-family:'DM Sans',sans-serif;min-height:100vh;position:relative;}
+body::before{content:'';position:fixed;inset:0;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");pointer-events:none;z-index:0;}
+
+.page{max-width:900px;margin:0 auto;padding:48px 24px 80px;position:relative;z-index:1;}
+
+/* Header */
+header{text-align:center;margin-bottom:48px;padding-bottom:32px;border-bottom:2px solid var(--border);}
+.tagline{font-size:11px;letter-spacing:4px;text-transform:uppercase;color:var(--rust);font-weight:600;margin-bottom:12px;}
+h1{font-family:'Playfair Display',serif;font-size:clamp(42px,8vw,72px);font-weight:900;color:var(--brown);line-height:0.95;margin-bottom:10px;letter-spacing:-2px;}
+h1 span{color:var(--rust);}
+.subtitle{font-size:15px;color:var(--muted);font-weight:400;}
+.header-deco{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:20px;}
+.deco-line{flex:1;max-width:120px;height:1px;background:var(--border);}
+.deco-diamond{width:8px;height:8px;background:var(--rust);transform:rotate(45deg);}
+
+.live-badge{display:inline-flex;align-items:center;gap:7px;background:var(--sage);color:white;font-size:11px;font-weight:600;letter-spacing:1.5px;text-transform:uppercase;padding:5px 14px;border-radius:20px;margin-bottom:16px;}
+.live-dot{width:7px;height:7px;border-radius:50%;background:#7dff9a;animation:pulse 1.5s infinite;}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1);}50%{opacity:0.5;transform:scale(0.8);}}
+
+/* Fund card */
+.fund-card{background:var(--brown);color:var(--cream);border-radius:20px;padding:36px 40px;margin-bottom:32px;position:relative;overflow:hidden;}
+.fund-card::before{content:'₱';position:absolute;right:32px;top:16px;font-family:'Playfair Display',serif;font-size:120px;color:rgba(255,255,255,0.04);line-height:1;}
+.fund-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:24px;margin-bottom:28px;}
+.fund-label{font-size:11px;letter-spacing:2px;text-transform:uppercase;color:rgba(245,240,232,0.5);margin-bottom:6px;}
+.fund-value{font-family:'Playfair Display',serif;font-size:32px;font-weight:700;color:var(--cream);}
+.fund-value.gold{color:var(--gold);}
+.fund-value.green{color:#7dffb3;}
+.fund-value.white{color:var(--cream);}
+.progress-track{background:rgba(255,255,255,0.1);border-radius:6px;height:8px;overflow:hidden;margin-bottom:8px;}
+.progress-bar{height:100%;background:linear-gradient(90deg,var(--gold),#f0c060);border-radius:6px;transition:width 0.8s cubic-bezier(0.4,0,0.2,1);}
+.progress-pct{font-size:12px;color:var(--gold);font-weight:600;text-align:right;}
+
+/* Week label row */
+.week-row{display:flex;align-items:center;justify-content:space-between;margin-top:16px;padding-top:16px;border-top:1px solid rgba(255,255,255,0.1);}
+.week-label-text{font-size:12px;color:rgba(245,240,232,0.5);}
+.week-badge{font-size:12px;font-weight:600;color:var(--gold);background:rgba(212,164,58,0.15);padding:4px 12px;border-radius:20px;border:1px solid rgba(212,164,58,0.25);}
+
+/* Main grid */
+.main-grid{display:grid;grid-template-columns:1fr 340px;gap:24px;align-items:start;}
+.panel{background:var(--paper);border:1.5px solid var(--border);border-radius:16px;overflow:hidden;}
+.panel-header{padding:20px 24px;border-bottom:1.5px solid var(--border);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;}
+.panel-title{font-family:'Playfair Display',serif;font-size:20px;font-weight:700;color:var(--brown);}
+.panel-sub{font-size:12px;color:var(--muted);width:100%;margin-top:2px;}
+.count-chip{font-size:12px;color:var(--muted);background:var(--warm);padding:3px 10px;border-radius:20px;font-weight:600;white-space:nowrap;}
+
+/* Weekly member rows */
+.weekly-list{padding:4px 0;}
+.weekly-item{display:flex;align-items:center;justify-content:space-between;padding:14px 24px;border-bottom:1px solid var(--border);transition:background 0.15s;}
+.weekly-item:last-child{border-bottom:none;}
+.weekly-item:hover{background:var(--warm);}
+.weekly-name{font-size:15px;font-weight:500;color:var(--ink);transition:all 0.2s;}
+.weekly-name.paid-name{text-decoration:line-through;color:var(--muted);}
+.weekly-right{display:flex;align-items:center;gap:10px;}
+
+/* Status pills */
+.pill{font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;padding:5px 14px;border-radius:20px;border:none;font-family:'DM Sans',sans-serif;cursor:default;}
+.pill.paid{background:rgba(74,103,65,0.15);color:var(--sage);}
+.pill.unpaid{background:rgba(196,92,46,0.1);color:var(--rust);}
+.pill.partial{background:rgba(212,164,58,0.15);color:#a07820;}
+
+/* Admin toggle pill */
+.pill-btn{font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;padding:5px 14px;border-radius:20px;font-family:'DM Sans',sans-serif;cursor:pointer;transition:all 0.2s;}
+.pill-btn.paid{background:rgba(74,103,65,0.15);color:var(--sage);border:1.5px solid rgba(74,103,65,0.25);}
+.pill-btn.paid:hover{background:rgba(196,92,46,0.1);color:var(--rust);}
+.pill-btn.unpaid{background:rgba(196,92,46,0.1);color:var(--rust);border:1.5px solid rgba(196,92,46,0.2);}
+.pill-btn.unpaid:hover{background:rgba(74,103,65,0.15);color:var(--sage);}
+
+.delete-btn{background:none;border:none;cursor:pointer;color:var(--border);font-size:16px;padding:4px;border-radius:4px;transition:color 0.2s;line-height:1;}
+.delete-btn:hover{color:var(--rust);}
+
+/* Add member form */
+.add-form{padding:20px 24px;background:var(--warm);border-top:1.5px solid var(--border);}
+.form-title{font-size:11px;font-weight:600;letter-spacing:2px;color:var(--brown);margin-bottom:14px;text-transform:uppercase;}
+.form-group{margin-bottom:12px;}
+.form-input{width:100%;background:var(--paper);border:1.5px solid var(--border);border-radius:8px;padding:10px 14px;font-family:'DM Sans',sans-serif;font-size:14px;color:var(--ink);outline:none;transition:border-color 0.2s;}
+.form-input:focus{border-color:var(--brown);}
+.form-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+.status-select{width:100%;background:var(--paper);border:1.5px solid var(--border);border-radius:8px;padding:10px 14px;font-family:'DM Sans',sans-serif;font-size:14px;color:var(--ink);outline:none;cursor:pointer;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%238a7968' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;padding-right:32px;}
+.btn-add{width:100%;background:var(--rust);color:white;border:none;border-radius:8px;padding:12px;font-family:'DM Sans',sans-serif;font-size:14px;font-weight:600;cursor:pointer;transition:all 0.2s;margin-top:4px;}
+.btn-add:hover{background:#b04d22;transform:translateY(-1px);}
+.btn-add:active{transform:translateY(0);}
+
+/* Sidebar */
+.sidebar{display:flex;flex-direction:column;gap:20px;}
+.expense-item{display:flex;align-items:center;gap:12px;padding:14px 24px;border-bottom:1px solid var(--border);}
+.expense-item:last-child{border-bottom:none;}
+.expense-icon{width:36px;height:36px;border-radius:8px;background:var(--warm);display:flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0;}
+.expense-info{flex:1;}
+.expense-name{font-size:14px;font-weight:500;}
+.expense-date{font-size:11px;color:var(--muted);margin-top:2px;}
+.expense-amount{font-family:'Playfair Display',serif;font-size:16px;font-weight:700;color:var(--rust);}
+.expense-form{padding:16px 24px;background:var(--warm);border-top:1.5px solid var(--border);}
+.log-item{padding:10px 24px;border-bottom:1px solid var(--border);font-size:13px;color:var(--muted);display:flex;align-items:flex-start;gap:10px;}
+.log-item:last-child{border-bottom:none;}
+.log-dot{width:6px;height:6px;border-radius:50%;background:var(--rust);margin-top:5px;flex-shrink:0;}
+.log-time{font-size:11px;color:var(--border);margin-left:auto;white-space:nowrap;}
+
+/* Toast */
+.toast{position:fixed;bottom:32px;left:50%;transform:translateX(-50%) translateY(80px);background:var(--brown);color:var(--cream);padding:12px 24px;border-radius:40px;font-size:14px;font-weight:500;transition:transform 0.3s cubic-bezier(0.34,1.56,0.64,1);z-index:300;white-space:nowrap;pointer-events:none;}
+.toast.show{transform:translateX(-50%) translateY(0);}
+
+.empty{text-align:center;padding:40px 24px;color:var(--muted);}
+.empty-icon{font-size:36px;margin-bottom:12px;}
+.empty-text{font-size:14px;}
+
+/* Loading */
+.loading-overlay{position:fixed;inset:0;background:var(--cream);display:flex;align-items:center;justify-content:center;z-index:999;transition:opacity 0.4s;pointer-events:none;}
+.loading-overlay.visible{pointer-events:all;}
+.loading-text{font-family:'Playfair Display',serif;font-size:28px;color:var(--brown);animation:breathe 1.2s ease-in-out infinite;}
+@keyframes breathe{0%,100%{opacity:0.4;}50%{opacity:1;}}
+
+/* Admin */
+.admin-badge{display:inline-flex;align-items:center;gap:6px;background:rgba(196,92,46,0.12);color:var(--rust);font-size:11px;font-weight:600;letter-spacing:1px;text-transform:uppercase;padding:4px 12px;border-radius:20px;margin-bottom:16px;cursor:pointer;border:1px solid rgba(196,92,46,0.2);transition:background 0.2s;}
+.admin-badge:hover{background:rgba(196,92,46,0.2);}
+.viewer-notice{display:flex;align-items:center;gap:8px;padding:10px 16px;background:rgba(212,164,58,0.08);border:1px solid rgba(212,164,58,0.25);border-radius:10px;font-size:12px;color:#a07820;margin-bottom:24px;}
+.refresh-btn{background:none;border:1px solid rgba(255,255,255,0.2);color:rgba(245,240,232,0.6);border-radius:6px;padding:5px 12px;font-size:11px;font-family:'DM Sans',sans-serif;cursor:pointer;transition:all 0.2s;display:flex;align-items:center;gap:6px;}
+.refresh-btn:hover{background:rgba(255,255,255,0.08);color:var(--cream);}
+
+/* Reset warning banner */
+.reset-banner{display:none;background:rgba(74,103,65,0.1);border:1px solid rgba(74,103,65,0.3);border-radius:10px;padding:10px 16px;font-size:12px;color:var(--sage);margin-bottom:20px;align-items:center;gap:8px;}
+.reset-banner.show{display:flex;}
+
+/* PIN Modal */
+.modal-bg{display:none;position:fixed;inset:0;background:rgba(26,22,18,0.55);z-index:200;align-items:center;justify-content:center;padding:1.5rem;}
+.modal-bg.open{display:flex;}
+.modal{background:var(--paper);border:1.5px solid var(--border);border-radius:20px;padding:40px 36px;width:100%;max-width:380px;text-align:center;}
+.modal-title{font-family:'Playfair Display',serif;font-size:26px;font-weight:700;color:var(--brown);margin-bottom:6px;}
+.modal-sub{font-size:14px;color:var(--muted);margin-bottom:24px;}
+.pin-input{width:100%;background:var(--warm);border:1.5px solid var(--border);border-radius:10px;padding:12px 16px;font-family:'DM Sans',sans-serif;font-size:20px;font-weight:600;color:var(--brown);text-align:center;letter-spacing:8px;outline:none;margin-bottom:12px;transition:border-color 0.2s;}
+.pin-input:focus{border-color:var(--brown);}
+.pin-err{font-size:12px;color:var(--rust);margin-bottom:12px;display:none;}
+.btn-unlock{width:100%;background:var(--rust);color:white;border:none;border-radius:10px;padding:13px;font-family:'DM Sans',sans-serif;font-size:15px;font-weight:600;cursor:pointer;transition:background 0.2s;margin-bottom:10px;}
+.btn-unlock:hover{background:#b04d22;}
+.btn-cancel-link{background:none;border:none;font-family:'DM Sans',sans-serif;font-size:13px;color:var(--muted);cursor:pointer;}
+.btn-cancel-link:hover{color:var(--brown);}
+
+/* Admin manual reset button */
+.btn-reset{background:rgba(74,103,65,0.12);color:var(--sage);border:1px solid rgba(74,103,65,0.25);border-radius:8px;padding:7px 14px;font-family:'DM Sans',sans-serif;font-size:12px;font-weight:600;cursor:pointer;transition:all 0.2s;}
+.btn-reset:hover{background:rgba(74,103,65,0.22);}
+
+/* Activity log enhanced */
+.act-filters{display:flex;gap:6px;padding:12px 16px;border-bottom:1.5px solid var(--border);flex-wrap:wrap;}
+.act-filter{font-size:11px;font-weight:600;letter-spacing:0.5px;padding:4px 12px;border-radius:20px;border:1.5px solid var(--border);background:transparent;color:var(--muted);cursor:pointer;font-family:'DM Sans',sans-serif;transition:all 0.2s;}
+.act-filter.active{background:var(--brown);color:var(--cream);border-color:var(--brown);}
+.act-item{display:flex;align-items:flex-start;gap:12px;padding:12px 20px;border-bottom:1px solid var(--border);transition:background 0.15s;}
+.act-item:last-child{border-bottom:none;}
+.act-item:hover{background:var(--warm);}
+.act-icon-wrap{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:15px;flex-shrink:0;margin-top:1px;}
+.act-icon-wrap.payment{background:rgba(74,103,65,0.12);}
+.act-icon-wrap.expense{background:rgba(196,92,46,0.12);}
+.act-icon-wrap.member{background:rgba(61,43,31,0.1);}
+.act-icon-wrap.reset{background:rgba(212,164,58,0.12);}
+.act-body{flex:1;min-width:0;}
+.act-msg{font-size:13px;font-weight:500;color:var(--ink);line-height:1.4;}
+.act-meta{display:flex;align-items:center;gap:8px;margin-top:3px;flex-wrap:wrap;}
+.act-date{font-size:11px;color:var(--muted);}
+.act-time{font-size:11px;color:var(--muted);}
+.act-sep{font-size:10px;color:var(--border);}
+.act-amount{font-size:11px;font-weight:700;font-family:'Playfair Display',serif;}
+.act-amount.plus{color:var(--sage);}
+.act-amount.minus{color:var(--rust);}
+.act-see-more{width:100%;background:none;border:none;padding:12px;font-family:'DM Sans',sans-serif;font-size:13px;color:var(--muted);cursor:pointer;border-top:1px solid var(--border);transition:background 0.15s;}
+.act-see-more:hover{background:var(--warm);color:var(--brown);}
+@media(max-width:700px){
+  .main-grid{grid-template-columns:1fr;}
+  .fund-row{grid-template-columns:1fr 1fr;}
+}
+</style>
+</head>
+<body>
+
+<script>
+const FIREBASE_CONFIG = {
+  apiKey:            "AIzaSyBNgx6uexceQw_QZWHkow8b8waGZXdhfwY",
+  authDomain:        "arta-project-5aa0d.firebaseapp.com",
+  projectId:         "arta-project-5aa0d",
+  storageBucket:     "arta-project-5aa0d.firebasestorage.app",
+  messagingSenderId: "160836402462",
+  appId:             "1:160836402462:web:3f129d6113803ee365dd0f"
+};
+const ADMIN_PIN     = "1234";  // ← change this
+const WEEKLY_AMOUNT = 50;      // ₱ per member per week
+</script>
+
+<div class="loading-overlay visible" id="loadingOverlay">
+  <div class="loading-text">Loading ambagan…</div>
+</div>
+<script>
+  window.addEventListener('DOMContentLoaded', function() {
+    var ol = document.getElementById('loadingOverlay');
+    ol.classList.remove('visible');
+    ol.style.opacity = '0';
+    setTimeout(function(){ ol.style.display='none'; }, 450);
+  });
+</script>
+
+<div class="toast" id="toast"></div>
+
+<!-- PIN Modal -->
+<div class="modal-bg" id="pinModal">
+  <div class="modal">
+    <div class="modal-title">Admin Access</div>
+    <div class="modal-sub">Enter your PIN to manage the fund.</div>
+    <input type="password" class="pin-input" id="pinInput" placeholder="••••" maxlength="8" onkeydown="if(event.key==='Enter')checkPin()"/>
+    <p class="pin-err" id="pinErr">Incorrect PIN. Try again.</p>
+    <button class="btn-unlock" onclick="checkPin()">Unlock</button>
+    <button class="btn-cancel-link" onclick="closePin()">Cancel</button>
+  </div>
+</div>
+
+<div class="page">
+  <header>
+    <div class="live-badge"><span class="live-dot"></span>Live · Shared</div>
+    <p class="tagline">Capstone Group Fund Tracker</p>
+    <h1>Amba<span>gan</span></h1>
+    <p class="subtitle" id="subtitleText">Everyone can view contributions in real-time.</p>
+    <div class="header-deco">
+      <div class="deco-line"></div><div class="deco-diamond"></div><div class="deco-line"></div>
+    </div>
+    <div style="margin-top:16px" id="adminToggleWrap">
+      <button class="admin-badge" onclick="openPin()">🔒 Admin Login</button>
+    </div>
+    <div style="margin-top:16px;display:none" id="adminActiveWrap">
+      <span class="admin-badge" style="cursor:default">🔓 Admin Mode</span>
+      <button class="btn-cancel-link" style="margin-left:8px;font-size:12px" onclick="logoutAdmin()">Sign out</button>
+    </div>
+  </header>
+
+  <div class="reset-banner" id="resetBanner">
+    <span>✅</span><span id="resetMsg">Weekly statuses were reset to Unpaid this Monday.</span>
+  </div>
+
+  <div class="viewer-notice" id="viewerNotice">
+    <span>👁</span>
+    <span>You are viewing as a member. Only the admin can update payment statuses.</span>
+  </div>
+
+  <!-- Fund Summary -->
+  <div class="fund-card">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:20px">
+      <div style="font-size:11px;letter-spacing:2px;text-transform:uppercase;color:rgba(245,240,232,0.5)">Fund Summary</div>
+      <button class="refresh-btn" onclick="showToast('↻ Live — data updates automatically.')">↻ Refresh</button>
+    </div>
+    <div class="fund-row">
+      <div class="fund-stat">
+        <div class="fund-label">Total Collected</div>
+        <div class="fund-value gold" id="totalCollected">₱0</div>
+      </div>
+      <div class="fund-stat">
+        <div class="fund-label">Total Expenses</div>
+        <div class="fund-value" style="color:#ff8a7a;" id="totalExpensesDisplay">₱0</div>
+      </div>
+      <div class="fund-stat">
+        <div class="fund-label">Balance</div>
+        <div class="fund-value green" id="balanceDisplay">₱0</div>
+      </div>
+    </div>
+    <div class="progress-track">
+      <div class="progress-bar" id="progressBar" style="width:0%"></div>
+    </div>
+    <div class="progress-pct" id="progressPct">0 of 0 members paid this week</div>
+    <div class="week-row">
+      <span class="week-label-text">Current week</span>
+      <span class="week-badge" id="weekBadge">—</span>
+    </div>
+  </div>
+
+  <div class="main-grid">
+    <!-- Weekly Status Panel -->
+    <div>
+      <div class="panel">
+        <div class="panel-header">
+          <div style="flex:1">
+            <div style="display:flex;align-items:center;justify-content:space-between">
+              <span class="panel-title">Weekly Ambagan Status (₱<span id="weekAmtLabel">50</span>)</span>
+              <span class="count-chip" id="paidCount">0 paid</span>
+            </div>
+            <div class="panel-sub">Live view of who has paid for this week.</div>
+          </div>
+        </div>
+        <!-- Admin: add member + reset -->
+        <div id="adminWeeklyControls" style="display:none;padding:12px 24px;background:var(--warm);border-bottom:1.5px solid var(--border);display:none;gap:10px;align-items:center;flex-wrap:wrap">
+          <button class="btn-reset" onclick="manualReset()">↺ Reset week</button>
+          <span style="font-size:11px;color:var(--muted);">Auto-resets every Monday</span>
+        </div>
+        <div class="weekly-list" id="weeklyList">
+          <div class="empty">
+            <div class="empty-icon">👥</div>
+            <div class="empty-text">No members yet.</div>
+          </div>
+        </div>
+        <!-- Add member form (admin only) -->
+        <div class="add-form" id="addMemberForm" style="display:none">
+          <div class="form-title">Add Member</div>
+          <div class="form-group">
+            <input type="text" class="form-input" id="newName" placeholder="Full name" maxlength="40">
+          </div>
+          <button class="btn-add" onclick="addMember()">+ Add Member</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sidebar -->
+    <div class="sidebar">
+      <!-- Expenses -->
+      <div class="panel">
+        <div class="panel-header">
+          <span class="panel-title">Expenses</span>
+          <span class="count-chip" id="totalExpensesChip">₱0 spent</span>
+        </div>
+        <div id="expenseList">
+          <div class="empty" style="padding:24px">
+            <div class="empty-icon">📋</div>
+            <div class="empty-text">No expenses logged yet.</div>
+          </div>
+        </div>
+        <div class="expense-form" id="addExpenseForm" style="display:none">
+          <div class="form-row" style="margin-bottom:10px">
+            <input type="text" class="form-input" id="expName" placeholder="Expense name" maxlength="40">
+            <input type="number" class="form-input" id="expAmount" placeholder="₱ Amount" min="0">
+          </div>
+          <div class="form-row">
+            <select class="status-select" id="expIcon">
+              <option value="📦">📦 Materials</option>
+              <option value="🖨️">🖨️ Printing</option>
+              <option value="🍱">🍱 Food</option>
+              <option value="🚗">🚗 Transport</option>
+              <option value="💻">💻 Tech</option>
+              <option value="📎">📎 Other</option>
+            </select>
+            <button class="btn-add" style="margin-top:0;border-radius:8px" onclick="addExpense()">+ Add</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Activity Log -->
+      <div class="panel">
+        <div class="panel-header">
+          <span class="panel-title">Activity</span>
+        </div>
+        <div class="act-filters">
+          <button class="act-filter active" onclick="setActFilter('all',this)">All</button>
+          <button class="act-filter" onclick="setActFilter('payment',this)">💸 Payments</button>
+          <button class="act-filter" onclick="setActFilter('expense',this)">📦 Expenses</button>
+          <button class="act-filter" onclick="setActFilter('member',this)">👤 Members</button>
+        </div>
+        <div id="activityLog">
+          <div class="empty" style="padding:24px">
+            <div class="empty-text">No recent activity.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import {
+  getFirestore, collection, doc,
+  onSnapshot, setDoc, deleteDoc, getDoc, updateDoc,
+  writeBatch
+} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+let db;
+let members=[], expenses=[], activityLog=[];
+let totalCollected=0;
+let isAdmin = sessionStorage.getItem('amb-admin') === '1';
+
+const fmt      = n => Number(n).toLocaleString('en-PH',{minimumFractionDigits:0,maximumFractionDigits:2});
+const uid      = () => Date.now().toString(36)+Math.random().toString(36).substr(2,5);
+const timeStr  = () => new Date().toLocaleTimeString('en-PH',{hour:'2-digit',minute:'2-digit'});
+const esc      = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+
+// Week utilities
+function getWeekKey(date) {
+  const d = new Date(date);
+  const day = d.getDay();
+  const diff = (day === 0) ? -6 : 1 - day;
+  const monday = new Date(d);
+  monday.setDate(d.getDate() + diff);
+  return monday.toISOString().slice(0,10);
+}
+function getWeekLabel(weekKey) {
+  const monday = new Date(weekKey + 'T00:00:00');
+  const sunday = new Date(monday);
+  sunday.setDate(monday.getDate() + 6);
+  const opts = {month:'short',day:'numeric'};
+  return monday.toLocaleDateString('en-PH',opts) + ' – ' + sunday.toLocaleDateString('en-PH',opts);
+}
+const thisWeek = getWeekKey(new Date());
+
+// Admin gate
+window.openPin  = () => document.getElementById('pinModal').classList.add('open');
+window.closePin = () => {
+  document.getElementById('pinModal').classList.remove('open');
+  document.getElementById('pinErr').style.display='none';
+  document.getElementById('pinInput').value='';
+};
+window.checkPin = () => {
+  if(document.getElementById('pinInput').value === ADMIN_PIN){
+    isAdmin=true; sessionStorage.setItem('amb-admin','1');
+    closePin(); applyRole(); showToast('🔓 Admin mode unlocked');
+  } else { document.getElementById('pinErr').style.display=''; }
+};
+window.logoutAdmin = () => {
+  isAdmin=false; sessionStorage.removeItem('amb-admin');
+  applyRole(); showToast('Signed out of admin');
+};
+
+function applyRole(){
+  const a = isAdmin;
+  document.getElementById('addMemberForm').style.display  = a ? '' : 'none';
+  document.getElementById('addExpenseForm').style.display = a ? '' : 'none';
+  document.getElementById('viewerNotice').style.display   = a ? 'none' : '';
+  document.getElementById('adminToggleWrap').style.display= a ? 'none' : '';
+  document.getElementById('adminActiveWrap').style.display= a ? '' : 'none';
+  document.getElementById('subtitleText').textContent     = a
+    ? 'You are managing the fund as admin.'
+    : 'Everyone can view contributions in real-time.';
+  const ctrl = document.getElementById('adminWeeklyControls');
+  ctrl.style.display = a ? 'flex' : 'none';
+  renderWeekly();
+  renderExpenses();
+}
+
+// Firebase init
+const app = initializeApp(FIREBASE_CONFIG);
+db = getFirestore(app);
+
+let metaDoc = { totalCollected: 0, lastWeekKey: thisWeek };
+let resetDoneThisSession = false;
+
+// Start all listeners immediately — no async init block that can race
+onSnapshot(doc(db,'meta','config'), snap => {
+  if (snap.exists()) {
+    metaDoc = snap.data();
+  } else {
+    // First time: create the doc
+    setDoc(doc(db,'meta','config'), { totalCollected: 0, lastWeekKey: thisWeek })
+      .catch(e => console.error('meta create error:', e));
+    metaDoc = { totalCollected: 0, lastWeekKey: thisWeek };
+  }
+  totalCollected = metaDoc.totalCollected || 0;
+  renderSummary();
+  document.getElementById('weekBadge').textContent = getWeekLabel(thisWeek);
+  document.getElementById('weekAmtLabel').textContent = WEEKLY_AMOUNT;
+}, err => {
+  console.error('meta snapshot error:', err);
+  showToast('⚠ Cannot read data. Check Firestore rules.');
+});
+
+onSnapshot(collection(db,'members'), snap => {
+  members = snap.docs.map(d => ({id:d.id, ...d.data()}));
+  members.sort((a,b) => (a.createdAt||0) - (b.createdAt||0));
+  renderWeekly(); renderSummary();
+
+  // Weekly auto-reset: only run once per session, only if week has changed
+  if (!resetDoneThisSession && members.length > 0) {
+    const storedWeek = metaDoc.lastWeekKey || '';
+    if (storedWeek && storedWeek !== thisWeek) {
+      resetDoneThisSession = true;
+      doWeeklyReset(false);
+    }
+  }
+}, err => {
+  console.error('members snapshot error:', err);
+  showToast('⚠ Cannot read members. Check Firestore rules.');
+});
+
+onSnapshot(collection(db,'expenses'), snap => {
+  expenses = snap.docs.map(d => ({id:d.id, ...d.data()}));
+  expenses.sort((a,b) => (b.createdAt||0) - (a.createdAt||0));
+  renderExpenses(); renderSummary();
+}, err => {
+  console.error('expenses snapshot error:', err);
+  showToast('⚠ Cannot read expenses. Check Firestore rules.');
+});
+
+onSnapshot(collection(db,'activity'), snap => {
+  activityLog = snap.docs.map(d => d.data());
+  activityLog.sort((a,b) => (b.createdAt||0) - (a.createdAt||0));
+  renderLog();
+}, err => { console.error('activity snapshot error:', err); });
+
+applyRole();
+
+// Weekly reset
+async function doWeeklyReset(showMsg=true) {
+  try {
+    const batch = writeBatch(db);
+    members.forEach(m => {
+      batch.update(doc(db,'members',m.id), { weeklyStatus:'unpaid', weekKey: thisWeek });
+    });
+    // Only update lastWeekKey, don't touch totalCollected (it's cumulative)
+    batch.set(doc(db,'meta','config'), { lastWeekKey: thisWeek }, { merge:true });
+    await batch.commit();
+    if (showMsg) {
+      await logActivity('Week reset — all members set to Unpaid', 'reset');
+      showToast('✓ Week reset! All members set to Unpaid.');
+      const banner = document.getElementById('resetBanner');
+      banner.classList.add('show');
+      document.getElementById('resetMsg').textContent = 'Weekly statuses reset for ' + getWeekLabel(thisWeek) + '.';
+      setTimeout(() => banner.classList.remove('show'), 6000);
+    }
+    // Always hide the banner when auto-reset (showMsg=false)
+    document.getElementById('resetBanner').classList.remove('show');
+  } catch(e) {
+    showToast('⚠ Reset failed. Check Firestore rules.'); console.error(e);
+  }
+}
+
+window.manualReset = async () => {
+  if (!isAdmin) { showToast('Admin access required.'); return; }
+  if (!confirm('Reset all members to Unpaid for this week?')) return;
+  await doWeeklyReset(true);
+};
+
+window.toggleStatus = async (id) => {
+  if (!isAdmin) { showToast('Only the admin can update payment status.'); return; }
+  const m = members.find(x => x.id === id); if (!m) return;
+  const wasPaid = (m.weeklyStatus === 'paid');
+  const newStatus = wasPaid ? 'unpaid' : 'paid';
+  const newTotal = wasPaid
+    ? Math.max(0, totalCollected - WEEKLY_AMOUNT)
+    : totalCollected + WEEKLY_AMOUNT;
+  try {
+    await updateDoc(doc(db,'members',id), { weeklyStatus: newStatus, weekKey: thisWeek });
+    await setDoc(doc(db,'meta','config'), { totalCollected: newTotal, lastWeekKey: thisWeek }, { merge:true });
+    await logActivity(`${m.name} marked ${newStatus}`, 'payment', newStatus==='paid' ? WEEKLY_AMOUNT : -WEEKLY_AMOUNT);
+    showToast(newStatus==='paid' ? `✓ ${m.name} marked Paid (+₱${WEEKLY_AMOUNT})` : `${m.name} marked Unpaid`);
+  } catch(e) {
+    showToast('⚠ Update failed. Check Firestore rules.'); console.error(e);
+  }
+};
+
+function renderWeekly() {
+  const list = document.getElementById('weeklyList');
+  const paidCount = members.filter(m => (m.weeklyStatus||'unpaid') === 'paid').length;
+  document.getElementById('paidCount').textContent = paidCount + ' of ' + members.length + ' paid';
+  if (!members.length) {
+    list.innerHTML = `<div class="empty"><div class="empty-icon">👥</div><div class="empty-text">No members yet.${isAdmin?' Add one below!':''}</div></div>`;
+    return;
+  }
+  const sorted = [...members].sort((a,b) => {
+    const sa = (a.weeklyStatus||'unpaid') === 'paid' ? 1 : 0;
+    const sb = (b.weeklyStatus||'unpaid') === 'paid' ? 1 : 0;
+    return sa - sb;
+  });
+  list.innerHTML = sorted.map(m => {
+    const status = m.weeklyStatus || 'unpaid';
+    const isPaid = status === 'paid';
+    return `<div class="weekly-item">
+      <span class="weekly-name ${isPaid ? 'paid-name' : ''}">${esc(m.name)}</span>
+      <div class="weekly-right">
+        ${isAdmin
+          ? `<button class="pill-btn ${isPaid?'paid':'unpaid'}" onclick="toggleStatus('${m.id}')">${isPaid?'PAID':'UNPAID'}</button>
+             <button class="delete-btn" onclick="deleteMember('${m.id}')" title="Remove">✕</button>`
+          : `<span class="pill ${isPaid?'paid':'unpaid'}">${isPaid?'PAID':'UNPAID'}</span>`
+        }
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function renderSummary() {
+  const spent = expenses.reduce((s,e) => s + (parseFloat(e.amount)||0), 0);
+  const balance = totalCollected - spent;
+  const paidCount = members.filter(m => (m.weeklyStatus||'unpaid') === 'paid').length;
+  const pct = members.length > 0 ? Math.round((paidCount/members.length)*100) : 0;
+  document.getElementById('totalCollected').textContent       = '₱'+fmt(totalCollected);
+  document.getElementById('totalExpensesDisplay').textContent = '₱'+fmt(spent);
+  document.getElementById('totalExpensesChip').textContent    = '₱'+fmt(spent)+' spent';
+  const balEl = document.getElementById('balanceDisplay');
+  balEl.textContent = '₱'+fmt(Math.abs(balance));
+  balEl.style.color = balance >= 0 ? '#7dffb3' : '#ff8a7a';
+  if(balance < 0) balEl.textContent = '−₱'+fmt(Math.abs(balance));
+  document.getElementById('progressBar').style.width   = pct+'%';
+  document.getElementById('progressPct').textContent   = paidCount+' of '+members.length+' members paid this week';
+}
+
+function renderExpenses() {
+  const list = document.getElementById('expenseList');
+  if (!expenses.length) {
+    list.innerHTML = `<div class="empty" style="padding:24px"><div class="empty-icon">📋</div><div class="empty-text">No expenses logged yet.</div></div>`;
+    return;
+  }
+  list.innerHTML = expenses.map(e => `
+    <div class="expense-item">
+      <div class="expense-icon">${e.icon}</div>
+      <div class="expense-info">
+        <div class="expense-name">${esc(e.name)}</div>
+        <div class="expense-date">${e.date}</div>
+      </div>
+      <div class="expense-amount">₱${fmt(e.amount)}</div>
+      ${isAdmin ? `<button class="delete-btn" onclick="deleteExpense('${e.id}')" style="margin-left:6px">✕</button>` : ''}
+    </div>`).join('');
+}
+
+let actFilter = 'all';
+let actShowCount = 10;
+
+window.setActFilter = (f, el) => {
+  actFilter = f; actShowCount = 10;
+  document.querySelectorAll('.act-filter').forEach(b => b.classList.remove('active'));
+  el.classList.add('active');
+  renderLog();
+};
+
+function getActIcon(type) {
+  if (type === 'payment') return { icon: '💸', cls: 'payment' };
+  if (type === 'expense') return { icon: '📦', cls: 'expense' };
+  if (type === 'member')  return { icon: '👤', cls: 'member' };
+  if (type === 'reset')   return { icon: '↺',  cls: 'reset' };
+  return { icon: '📋', cls: 'member' };
+}
+
+function renderLog() {
+  const el = document.getElementById('activityLog');
+  if (!activityLog.length) {
+    el.innerHTML = `<div class="empty" style="padding:24px"><div class="empty-text">No recent activity.</div></div>`;
+    return;
+  }
+  const filtered = actFilter === 'all'
+    ? activityLog
+    : activityLog.filter(l => (l.type||'member') === actFilter);
+
+  if (!filtered.length) {
+    el.innerHTML = `<div class="empty" style="padding:24px"><div class="empty-text">No ${actFilter} activity yet.</div></div>`;
+    return;
+  }
+
+  const visible = filtered.slice(0, actShowCount);
+  const hasMore = filtered.length > actShowCount;
+
+  const rows = visible.map(l => {
+    const {icon, cls} = getActIcon(l.type || 'member');
+    const amtHtml = l.amount
+      ? `<span class="act-sep">·</span><span class="act-amount ${l.amount > 0 ? 'plus' : 'minus'}">${l.amount > 0 ? '+' : '−'}₱${fmt(Math.abs(l.amount))}</span>`
+      : '';
+    const dateHtml = l.date ? `<span class="act-date">${l.date}</span><span class="act-sep">·</span>` : '';
+    return `<div class="act-item">
+      <div class="act-icon-wrap ${cls}">${icon}</div>
+      <div class="act-body">
+        <div class="act-msg">${esc(l.msg)}</div>
+        <div class="act-meta">
+          ${dateHtml}
+          <span class="act-time">${l.time||''}</span>
+          ${amtHtml}
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+
+  const moreBtn = hasMore
+    ? `<button class="act-see-more" onclick="actShowCount+=10;renderLog();">See more (${filtered.length - actShowCount} more)</button>`
+    : '';
+
+  el.innerHTML = rows + moreBtn;
+}
+
+async function logActivity(msg, type='member', amount=null) {
+  try {
+    const date = new Date().toLocaleDateString('en-PH',{month:'short',day:'numeric'});
+    const entry = {msg, type, time:timeStr(), date, createdAt:Date.now()};
+    if (amount !== null) entry.amount = amount;
+    await setDoc(doc(db,'activity',uid()), entry);
+  } catch(e) { console.warn('logActivity:', e); }
+}
+
+window.addMember = async () => {
+  if (!isAdmin) { showToast('Admin access required.'); return; }
+  const name = document.getElementById('newName').value.trim();
+  if (!name) { showToast('Please enter a name.'); return; }
+  try {
+    await setDoc(doc(db,'members',uid()), {name, weeklyStatus:'unpaid', weekKey:thisWeek, createdAt:Date.now()});
+    await logActivity(`${name} added to the group`, 'member');
+    document.getElementById('newName').value = '';
+    showToast(`✓ ${name} added!`);
+  } catch(e) {
+    showToast('⚠ Could not add member. Check Firestore rules.');
+    console.error('addMember error:', e);
+  }
+};
+
+window.deleteMember = async (id) => {
+  if (!isAdmin) { showToast('Admin access required.'); return; }
+  const m = members.find(x => x.id === id); if (!m) return;
+  if (!confirm(`Remove ${m.name} from the group?`)) return;
+  try {
+    if ((m.weeklyStatus||'unpaid') === 'paid') {
+      await setDoc(doc(db,'meta','config'), { totalCollected: Math.max(0, totalCollected - WEEKLY_AMOUNT) }, { merge:true });
+    }
+    await deleteDoc(doc(db,'members',id));
+    await logActivity(`${m.name} removed`, 'member');
+    showToast(`Removed ${m.name}`);
+  } catch(e) {
+    showToast('⚠ Could not remove member. Check Firestore rules.'); console.error(e);
+  }
+};
+
+window.addExpense = async () => {
+  if (!isAdmin) { showToast('Admin access required.'); return; }
+  const name   = document.getElementById('expName').value.trim();
+  const amount = parseFloat(document.getElementById('expAmount').value) || 0;
+  const icon   = document.getElementById('expIcon').value;
+  if (!name || !amount) { showToast('Enter expense name and amount.'); return; }
+  try {
+    const date = new Date().toLocaleDateString('en-PH',{month:'short',day:'numeric'});
+    await setDoc(doc(db,'expenses',uid()), {name, amount, icon, date, createdAt:Date.now()});
+    await logActivity(`Expense logged: ${name}`, 'expense', -amount);
+    document.getElementById('expName').value = '';
+    document.getElementById('expAmount').value = '';
+    showToast('✓ Expense logged!');
+  } catch(e) {
+    showToast('⚠ Could not log expense. Check Firestore rules.'); console.error(e);
+  }
+};
+
+window.deleteExpense = async (id) => {
+  if (!isAdmin) { showToast('Admin access required.'); return; }
+  try {
+    await deleteDoc(doc(db,'expenses',id));
+    showToast('Expense removed');
+  } catch(e) {
+    showToast('⚠ Could not delete. Check Firestore rules.'); console.error(e);
+  }
+};
+
+window.saveTarget = () => {}; // removed
+
+let toastTimer;
+window.showToast = function(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 3000);
+};
+</script>
+</body>
+</html>
