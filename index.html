@@ -374,7 +374,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 import {
   getFirestore, collection, doc,
   onSnapshot, setDoc, deleteDoc, getDoc, updateDoc,
-  query, orderBy, writeBatch
+  writeBatch
 } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
 let db;
@@ -472,18 +472,21 @@ onSnapshot(doc(db,'meta','config'), async snap => {
   document.getElementById('weekAmtLabel').textContent = WEEKLY_AMOUNT;
 });
 
-onSnapshot(query(collection(db,'members'), orderBy('createdAt')), snap => {
+onSnapshot(collection(db,'members'), snap => {
   members = snap.docs.map(d => ({id:d.id, ...d.data()}));
+  members.sort((a,b) => (a.createdAt||0) - (b.createdAt||0));
   renderWeekly(); renderSummary();
-});
-onSnapshot(query(collection(db,'expenses'), orderBy('createdAt','desc')), snap => {
+}, err => { console.error('members snapshot error:', err); });
+onSnapshot(collection(db,'expenses'), snap => {
   expenses = snap.docs.map(d => ({id:d.id, ...d.data()}));
+  expenses.sort((a,b) => (b.createdAt||0) - (a.createdAt||0));
   renderExpenses(); renderSummary();
-});
-onSnapshot(query(collection(db,'activity'), orderBy('createdAt','desc')), snap => {
+}, err => { console.error('expenses snapshot error:', err); });
+onSnapshot(collection(db,'activity'), snap => {
   activityLog = snap.docs.map(d => d.data());
+  activityLog.sort((a,b) => (b.createdAt||0) - (a.createdAt||0));
   renderLog();
-});
+}, err => { console.error('activity snapshot error:', err); });
 
 applyRole();
 
