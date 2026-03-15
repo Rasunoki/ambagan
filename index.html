@@ -152,6 +152,29 @@ h1 span{color:var(--rust);}
 .btn-reset{background:rgba(74,103,65,0.12);color:var(--sage);border:1px solid rgba(74,103,65,0.25);border-radius:8px;padding:7px 14px;font-family:'DM Sans',sans-serif;font-size:12px;font-weight:600;cursor:pointer;transition:all 0.2s;}
 .btn-reset:hover{background:rgba(74,103,65,0.22);}
 
+/* Activity log enhanced */
+.act-filters{display:flex;gap:6px;padding:12px 16px;border-bottom:1.5px solid var(--border);flex-wrap:wrap;}
+.act-filter{font-size:11px;font-weight:600;letter-spacing:0.5px;padding:4px 12px;border-radius:20px;border:1.5px solid var(--border);background:transparent;color:var(--muted);cursor:pointer;font-family:'DM Sans',sans-serif;transition:all 0.2s;}
+.act-filter.active{background:var(--brown);color:var(--cream);border-color:var(--brown);}
+.act-item{display:flex;align-items:flex-start;gap:12px;padding:12px 20px;border-bottom:1px solid var(--border);transition:background 0.15s;}
+.act-item:last-child{border-bottom:none;}
+.act-item:hover{background:var(--warm);}
+.act-icon-wrap{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:15px;flex-shrink:0;margin-top:1px;}
+.act-icon-wrap.payment{background:rgba(74,103,65,0.12);}
+.act-icon-wrap.expense{background:rgba(196,92,46,0.12);}
+.act-icon-wrap.member{background:rgba(61,43,31,0.1);}
+.act-icon-wrap.reset{background:rgba(212,164,58,0.12);}
+.act-body{flex:1;min-width:0;}
+.act-msg{font-size:13px;font-weight:500;color:var(--ink);line-height:1.4;}
+.act-meta{display:flex;align-items:center;gap:8px;margin-top:3px;flex-wrap:wrap;}
+.act-date{font-size:11px;color:var(--muted);}
+.act-time{font-size:11px;color:var(--muted);}
+.act-sep{font-size:10px;color:var(--border);}
+.act-amount{font-size:11px;font-weight:700;font-family:'Playfair Display',serif;}
+.act-amount.plus{color:var(--sage);}
+.act-amount.minus{color:var(--rust);}
+.act-see-more{width:100%;background:none;border:none;padding:12px;font-family:'DM Sans',sans-serif;font-size:13px;color:var(--muted);cursor:pointer;border-top:1px solid var(--border);transition:background 0.15s;}
+.act-see-more:hover{background:var(--warm);color:var(--brown);}
 @media(max-width:700px){
   .main-grid{grid-template-columns:1fr;}
   .fund-row{grid-template-columns:1fr 1fr;}
@@ -169,7 +192,7 @@ const FIREBASE_CONFIG = {
   messagingSenderId: "160836402462",
   appId:             "1:160836402462:web:3f129d6113803ee365dd0f"
 };
-const ADMIN_PIN     = "Regine";  // ← change this
+const ADMIN_PIN     = "1234";  // ← change this
 const WEEKLY_AMOUNT = 50;      // ₱ per member per week
 </script>
 
@@ -329,6 +352,12 @@ const WEEKLY_AMOUNT = 50;      // ₱ per member per week
         <div class="panel-header">
           <span class="panel-title">Activity</span>
         </div>
+        <div class="act-filters">
+          <button class="act-filter active" onclick="setActFilter('all',this)">All</button>
+          <button class="act-filter" onclick="setActFilter('payment',this)">💸 Payments</button>
+          <button class="act-filter" onclick="setActFilter('expense',this)">📦 Expenses</button>
+          <button class="act-filter" onclick="setActFilter('member',this)">👤 Members</button>
+        </div>
         <div id="activityLog">
           <div class="empty" style="padding:24px">
             <div class="empty-text">No recent activity.</div>
@@ -468,7 +497,7 @@ async function doWeeklyReset(showMsg=true) {
     batch.set(doc(db,'meta','config'), { totalCollected: totalCollected, lastWeekKey: thisWeek }, { merge:true });
     await batch.commit();
     if (showMsg) {
-      await logActivity('Week reset — all members set to Unpaid');
+      await logActivity('Week reset — all members set to Unpaid', 'reset');
       showToast('✓ Week reset! All members set to Unpaid.');
       const banner = document.getElementById('resetBanner');
       banner.classList.add('show');
@@ -497,7 +526,7 @@ window.toggleStatus = async (id) => {
   try {
     await updateDoc(doc(db,'members',id), { weeklyStatus: newStatus, weekKey: thisWeek });
     await setDoc(doc(db,'meta','config'), { totalCollected: newTotal, lastWeekKey: thisWeek }, { merge:true });
-    await logActivity(`${m.name} marked ${newStatus} (${newStatus==='paid'?'+':'−'}₱${WEEKLY_AMOUNT})`);
+    await logActivity(`${m.name} marked ${newStatus}`, 'payment', newStatus==='paid' ? WEEKLY_AMOUNT : -WEEKLY_AMOUNT);
     showToast(newStatus==='paid' ? `✓ ${m.name} marked Paid (+₱${WEEKLY_AMOUNT})` : `${m.name} marked Unpaid`);
   } catch(e) {
     showToast('⚠ Update failed. Check Firestore rules.'); console.error(e);
@@ -567,20 +596,75 @@ function renderExpenses() {
     </div>`).join('');
 }
 
-function renderLog() {
-  const el = document.getElementById('activityLog');
-  if (!activityLog.length) { el.innerHTML = `<div class="empty" style="padding:24px"><div class="empty-text">No recent activity.</div></div>`; return; }
-  el.innerHTML = activityLog.slice(0,10).map(l => `
-    <div class="log-item">
-      <span class="log-dot"></span>
-      <span>${esc(l.msg)}</span>
-      <span class="log-time">${l.time}</span>
-    </div>`).join('');
+let actFilter = 'all';
+let actShowCount = 10;
+
+window.setActFilter = (f, el) => {
+  actFilter = f; actShowCount = 10;
+  document.querySelectorAll('.act-filter').forEach(b => b.classList.remove('active'));
+  el.classList.add('active');
+  renderLog();
+};
+
+function getActIcon(type) {
+  if (type === 'payment') return { icon: '💸', cls: 'payment' };
+  if (type === 'expense') return { icon: '📦', cls: 'expense' };
+  if (type === 'member')  return { icon: '👤', cls: 'member' };
+  if (type === 'reset')   return { icon: '↺',  cls: 'reset' };
+  return { icon: '📋', cls: 'member' };
 }
 
-async function logActivity(msg) {
-  try { await setDoc(doc(db,'activity',uid()), {msg, time:timeStr(), createdAt:Date.now()}); }
-  catch(e) { console.warn('logActivity:', e); }
+function renderLog() {
+  const el = document.getElementById('activityLog');
+  if (!activityLog.length) {
+    el.innerHTML = `<div class="empty" style="padding:24px"><div class="empty-text">No recent activity.</div></div>`;
+    return;
+  }
+  const filtered = actFilter === 'all'
+    ? activityLog
+    : activityLog.filter(l => (l.type||'member') === actFilter);
+
+  if (!filtered.length) {
+    el.innerHTML = `<div class="empty" style="padding:24px"><div class="empty-text">No ${actFilter} activity yet.</div></div>`;
+    return;
+  }
+
+  const visible = filtered.slice(0, actShowCount);
+  const hasMore = filtered.length > actShowCount;
+
+  const rows = visible.map(l => {
+    const {icon, cls} = getActIcon(l.type || 'member');
+    const amtHtml = l.amount
+      ? `<span class="act-sep">·</span><span class="act-amount ${l.amount > 0 ? 'plus' : 'minus'}">${l.amount > 0 ? '+' : '−'}₱${fmt(Math.abs(l.amount))}</span>`
+      : '';
+    const dateHtml = l.date ? `<span class="act-date">${l.date}</span><span class="act-sep">·</span>` : '';
+    return `<div class="act-item">
+      <div class="act-icon-wrap ${cls}">${icon}</div>
+      <div class="act-body">
+        <div class="act-msg">${esc(l.msg)}</div>
+        <div class="act-meta">
+          ${dateHtml}
+          <span class="act-time">${l.time||''}</span>
+          ${amtHtml}
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+
+  const moreBtn = hasMore
+    ? `<button class="act-see-more" onclick="actShowCount+=10;renderLog();">See more (${filtered.length - actShowCount} more)</button>`
+    : '';
+
+  el.innerHTML = rows + moreBtn;
+}
+
+async function logActivity(msg, type='member', amount=null) {
+  try {
+    const date = new Date().toLocaleDateString('en-PH',{month:'short',day:'numeric'});
+    const entry = {msg, type, time:timeStr(), date, createdAt:Date.now()};
+    if (amount !== null) entry.amount = amount;
+    await setDoc(doc(db,'activity',uid()), entry);
+  } catch(e) { console.warn('logActivity:', e); }
 }
 
 window.addMember = async () => {
@@ -589,7 +673,7 @@ window.addMember = async () => {
   if (!name) { showToast('Please enter a name.'); return; }
   try {
     await setDoc(doc(db,'members',uid()), {name, weeklyStatus:'unpaid', weekKey:thisWeek, createdAt:Date.now()});
-    await logActivity(`${name} added to the group`);
+    await logActivity(`${name} added to the group`, 'member');
     document.getElementById('newName').value = '';
     showToast(`✓ ${name} added!`);
   } catch(e) {
@@ -607,7 +691,7 @@ window.deleteMember = async (id) => {
       await setDoc(doc(db,'meta','config'), { totalCollected: Math.max(0, totalCollected - WEEKLY_AMOUNT) }, { merge:true });
     }
     await deleteDoc(doc(db,'members',id));
-    await logActivity(`${m.name} removed`);
+    await logActivity(`${m.name} removed`, 'member');
     showToast(`Removed ${m.name}`);
   } catch(e) {
     showToast('⚠ Could not remove member. Check Firestore rules.'); console.error(e);
@@ -623,7 +707,7 @@ window.addExpense = async () => {
   try {
     const date = new Date().toLocaleDateString('en-PH',{month:'short',day:'numeric'});
     await setDoc(doc(db,'expenses',uid()), {name, amount, icon, date, createdAt:Date.now()});
-    await logActivity(`Expense: ${name} ₱${fmt(amount)}`);
+    await logActivity(`Expense logged: ${name}`, 'expense', -amount);
     document.getElementById('expName').value = '';
     document.getElementById('expAmount').value = '';
     showToast('✓ Expense logged!');
