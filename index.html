@@ -444,57 +444,53 @@ const app = initializeApp(FIREBASE_CONFIG);
 db = getFirestore(app);
 
 let metaDoc = { totalCollected: 0, lastWeekKey: thisWeek };
-let metaLoaded = false;
-let membersLoaded = false;
 let resetDoneThisSession = false;
 
-// Run weekly reset check only after BOTH meta and members have loaded
-function checkWeeklyReset() {
-  if (!metaLoaded || !membersLoaded || resetDoneThisSession) return;
-  const storedWeek = metaDoc.lastWeekKey || '';
-  if (storedWeek && storedWeek !== thisWeek && members.length > 0) {
-    resetDoneThisSession = true;
-    doWeeklyReset(false);
-  }
-}
-
-// Ensure meta/config doc exists (first-time setup)
-(async () => {
-  try {
-    const snap = await getDoc(doc(db,'meta','config'));
-    if (!snap.exists()) {
-      await setDoc(doc(db,'meta','config'), { totalCollected: 0, lastWeekKey: thisWeek });
-    }
-  } catch(e) {
-    showToast('⚠ Firebase permission error. Check Firestore rules.');
-    console.error('meta init error:', e);
-  }
-})();
-
+// Start all listeners immediately — no async init block that can race
 onSnapshot(doc(db,'meta','config'), snap => {
-  if (snap.exists()) metaDoc = snap.data();
-  else metaDoc = { totalCollected: 0, lastWeekKey: thisWeek };
+  if (snap.exists()) {
+    metaDoc = snap.data();
+  } else {
+    // First time: create the doc
+    setDoc(doc(db,'meta','config'), { totalCollected: 0, lastWeekKey: thisWeek })
+      .catch(e => console.error('meta create error:', e));
+    metaDoc = { totalCollected: 0, lastWeekKey: thisWeek };
+  }
   totalCollected = metaDoc.totalCollected || 0;
-  metaLoaded = true;
   renderSummary();
   document.getElementById('weekBadge').textContent = getWeekLabel(thisWeek);
   document.getElementById('weekAmtLabel').textContent = WEEKLY_AMOUNT;
-  checkWeeklyReset();
-}, err => { console.error('meta snapshot error:', err); });
+}, err => {
+  console.error('meta snapshot error:', err);
+  showToast('⚠ Cannot read data. Check Firestore rules.');
+});
 
 onSnapshot(collection(db,'members'), snap => {
   members = snap.docs.map(d => ({id:d.id, ...d.data()}));
   members.sort((a,b) => (a.createdAt||0) - (b.createdAt||0));
-  membersLoaded = true;
   renderWeekly(); renderSummary();
-  checkWeeklyReset();
-}, err => { console.error('members snapshot error:', err); });
+
+  // Weekly auto-reset: only run once per session, only if week has changed
+  if (!resetDoneThisSession && members.length > 0) {
+    const storedWeek = metaDoc.lastWeekKey || '';
+    if (storedWeek && storedWeek !== thisWeek) {
+      resetDoneThisSession = true;
+      doWeeklyReset(false);
+    }
+  }
+}, err => {
+  console.error('members snapshot error:', err);
+  showToast('⚠ Cannot read members. Check Firestore rules.');
+});
 
 onSnapshot(collection(db,'expenses'), snap => {
   expenses = snap.docs.map(d => ({id:d.id, ...d.data()}));
   expenses.sort((a,b) => (b.createdAt||0) - (a.createdAt||0));
   renderExpenses(); renderSummary();
-}, err => { console.error('expenses snapshot error:', err); });
+}, err => {
+  console.error('expenses snapshot error:', err);
+  showToast('⚠ Cannot read expenses. Check Firestore rules.');
+});
 
 onSnapshot(collection(db,'activity'), snap => {
   activityLog = snap.docs.map(d => d.data());
@@ -511,7 +507,8 @@ async function doWeeklyReset(showMsg=true) {
     members.forEach(m => {
       batch.update(doc(db,'members',m.id), { weeklyStatus:'unpaid', weekKey: thisWeek });
     });
-    batch.set(doc(db,'meta','config'), { totalCollected: totalCollected, lastWeekKey: thisWeek }, { merge:true });
+    // Only update lastWeekKey, don't touch totalCollected (it's cumulative)
+    batch.set(doc(db,'meta','config'), { lastWeekKey: thisWeek }, { merge:true });
     await batch.commit();
     if (showMsg) {
       await logActivity('Week reset — all members set to Unpaid', 'reset');
@@ -521,6 +518,8 @@ async function doWeeklyReset(showMsg=true) {
       document.getElementById('resetMsg').textContent = 'Weekly statuses reset for ' + getWeekLabel(thisWeek) + '.';
       setTimeout(() => banner.classList.remove('show'), 6000);
     }
+    // Always hide the banner when auto-reset (showMsg=false)
+    document.getElementById('resetBanner').classList.remove('show');
   } catch(e) {
     showToast('⚠ Reset failed. Check Firestore rules.'); console.error(e);
   }
