@@ -253,7 +253,7 @@ const WEEKLY_AMOUNT = 50;      // ₱ per member per week
   <div class="fund-card">
     <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:20px">
       <div style="font-size:11px;letter-spacing:2px;text-transform:uppercase;color:rgba(245,240,232,0.5)">Fund Summary</div>
-      <button class="refresh-btn" onclick="showToast('↻ Live — data updates automatically.')">↻ Refresh</button>
+      <button class="refresh-btn" id="refreshBtn" onclick="loadAll()">↻ Refresh</button>
     </div>
     <div class="fund-row">
       <div class="fund-stat">
@@ -373,8 +373,7 @@ const WEEKLY_AMOUNT = 50;      // ₱ per member per week
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import {
   getFirestore, collection, doc,
-  onSnapshot, setDoc, deleteDoc, getDoc, updateDoc,
-  writeBatch
+  getDocs, getDoc, setDoc, deleteDoc, updateDoc, writeBatch
 } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
 let db;
@@ -444,60 +443,57 @@ const app = initializeApp(FIREBASE_CONFIG);
 db = getFirestore(app);
 
 let metaDoc = { totalCollected: 0, lastWeekKey: thisWeek };
-let resetDoneThisSession = false;
 
-// Start all listeners immediately — no async init block that can race
-onSnapshot(doc(db,'meta','config'), snap => {
-  if (snap.exists()) {
-    metaDoc = snap.data();
-  } else {
-    // First time: create the doc
-    setDoc(doc(db,'meta','config'), { totalCollected: 0, lastWeekKey: thisWeek })
-      .catch(e => console.error('meta create error:', e));
-    metaDoc = { totalCollected: 0, lastWeekKey: thisWeek };
-  }
-  totalCollected = metaDoc.totalCollected || 0;
-  renderSummary();
-  document.getElementById('weekBadge').textContent = getWeekLabel(thisWeek);
-  document.getElementById('weekAmtLabel').textContent = WEEKLY_AMOUNT;
-}, err => {
-  console.error('meta snapshot error:', err);
-  showToast('⚠ Cannot read data. Check Firestore rules.');
-});
-
-onSnapshot(collection(db,'members'), snap => {
-  members = snap.docs.map(d => ({id:d.id, ...d.data()}));
-  members.sort((a,b) => (a.createdAt||0) - (b.createdAt||0));
-  renderWeekly(); renderSummary();
-
-  // Weekly auto-reset: only run once per session, only if week has changed
-  if (!resetDoneThisSession && members.length > 0) {
-    const storedWeek = metaDoc.lastWeekKey || '';
-    if (storedWeek && storedWeek !== thisWeek) {
-      resetDoneThisSession = true;
-      doWeeklyReset(false);
+// Load all data once — no persistent listeners (saves Firebase quota)
+async function loadAll() {
+  const refreshBtn = document.getElementById('refreshBtn');
+  if (refreshBtn) { refreshBtn.textContent = '↻ Loading…'; refreshBtn.disabled = true; }
+  try {
+    // Meta
+    const metaSnap = await getDoc(doc(db,'meta','config'));
+    if (metaSnap.exists()) {
+      metaDoc = metaSnap.data();
+    } else {
+      await setDoc(doc(db,'meta','config'), { totalCollected: 0, lastWeekKey: thisWeek });
+      metaDoc = { totalCollected: 0, lastWeekKey: thisWeek };
     }
+    totalCollected = metaDoc.totalCollected || 0;
+
+    // Members
+    const memSnap = await getDocs(collection(db,'members'));
+    members = memSnap.docs.map(d => ({id:d.id, ...d.data()}));
+    members.sort((a,b) => (a.createdAt||0) - (b.createdAt||0));
+
+    // Expenses
+    const expSnap = await getDocs(collection(db,'expenses'));
+    expenses = expSnap.docs.map(d => ({id:d.id, ...d.data()}));
+    expenses.sort((a,b) => (b.createdAt||0) - (a.createdAt||0));
+
+    // Activity
+    const actSnap = await getDocs(collection(db,'activity'));
+    activityLog = actSnap.docs.map(d => d.data());
+    activityLog.sort((a,b) => (b.createdAt||0) - (a.createdAt||0));
+
+    // Weekly auto-reset check
+    const storedWeek = metaDoc.lastWeekKey || '';
+    if (storedWeek && storedWeek !== thisWeek && members.length > 0) {
+      await doWeeklyReset(false);
+    }
+
+    document.getElementById('weekBadge').textContent = getWeekLabel(thisWeek);
+    document.getElementById('weekAmtLabel').textContent = WEEKLY_AMOUNT;
+    renderWeekly(); renderSummary(); renderExpenses(); renderLog();
+    applyRole();
+
+    if (refreshBtn) { refreshBtn.textContent = '↻ Refresh'; refreshBtn.disabled = false; }
+  } catch(e) {
+    console.error('loadAll error:', e);
+    showToast('⚠ Could not load data. Check Firestore rules.');
+    if (refreshBtn) { refreshBtn.textContent = '↻ Refresh'; refreshBtn.disabled = false; }
   }
-}, err => {
-  console.error('members snapshot error:', err);
-  showToast('⚠ Cannot read members. Check Firestore rules.');
-});
+}
 
-onSnapshot(collection(db,'expenses'), snap => {
-  expenses = snap.docs.map(d => ({id:d.id, ...d.data()}));
-  expenses.sort((a,b) => (b.createdAt||0) - (a.createdAt||0));
-  renderExpenses(); renderSummary();
-}, err => {
-  console.error('expenses snapshot error:', err);
-  showToast('⚠ Cannot read expenses. Check Firestore rules.');
-});
-
-onSnapshot(collection(db,'activity'), snap => {
-  activityLog = snap.docs.map(d => d.data());
-  activityLog.sort((a,b) => (b.createdAt||0) - (a.createdAt||0));
-  renderLog();
-}, err => { console.error('activity snapshot error:', err); });
-
+loadAll();
 applyRole();
 
 // Weekly reset
@@ -544,6 +540,7 @@ window.toggleStatus = async (id) => {
     await setDoc(doc(db,'meta','config'), { totalCollected: newTotal, lastWeekKey: thisWeek }, { merge:true });
     await logActivity(`${m.name} marked ${newStatus}`, 'payment', newStatus==='paid' ? WEEKLY_AMOUNT : -WEEKLY_AMOUNT);
     showToast(newStatus==='paid' ? `✓ ${m.name} marked Paid (+₱${WEEKLY_AMOUNT})` : `${m.name} marked Unpaid`);
+    await loadAll();
   } catch(e) {
     showToast('⚠ Update failed. Check Firestore rules.'); console.error(e);
   }
@@ -692,6 +689,7 @@ window.addMember = async () => {
     await logActivity(`${name} added to the group`, 'member');
     document.getElementById('newName').value = '';
     showToast(`✓ ${name} added!`);
+    await loadAll();
   } catch(e) {
     showToast('⚠ Could not add member. Check Firestore rules.');
     console.error('addMember error:', e);
@@ -709,6 +707,7 @@ window.deleteMember = async (id) => {
     await deleteDoc(doc(db,'members',id));
     await logActivity(`${m.name} removed`, 'member');
     showToast(`Removed ${m.name}`);
+    await loadAll();
   } catch(e) {
     showToast('⚠ Could not remove member. Check Firestore rules.'); console.error(e);
   }
@@ -727,6 +726,7 @@ window.addExpense = async () => {
     document.getElementById('expName').value = '';
     document.getElementById('expAmount').value = '';
     showToast('✓ Expense logged!');
+    await loadAll();
   } catch(e) {
     showToast('⚠ Could not log expense. Check Firestore rules.'); console.error(e);
   }
@@ -737,6 +737,7 @@ window.deleteExpense = async (id) => {
   try {
     await deleteDoc(doc(db,'expenses',id));
     showToast('Expense removed');
+    await loadAll();
   } catch(e) {
     showToast('⚠ Could not delete. Check Firestore rules.'); console.error(e);
   }
