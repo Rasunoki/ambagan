@@ -443,13 +443,27 @@ function applyRole(){
 const app = initializeApp(FIREBASE_CONFIG);
 db = getFirestore(app);
 
-// Ensure meta/config doc exists (first-time setup)
 let metaDoc = { totalCollected: 0, lastWeekKey: thisWeek };
+let metaLoaded = false;
+let membersLoaded = false;
+let resetDoneThisSession = false;
+
+// Run weekly reset check only after BOTH meta and members have loaded
+function checkWeeklyReset() {
+  if (!metaLoaded || !membersLoaded || resetDoneThisSession) return;
+  const storedWeek = metaDoc.lastWeekKey || '';
+  if (storedWeek && storedWeek !== thisWeek && members.length > 0) {
+    resetDoneThisSession = true;
+    doWeeklyReset(false);
+  }
+}
+
+// Ensure meta/config doc exists (first-time setup)
 (async () => {
   try {
     const snap = await getDoc(doc(db,'meta','config'));
     if (!snap.exists()) {
-      await setDoc(doc(db,'meta','config'), metaDoc);
+      await setDoc(doc(db,'meta','config'), { totalCollected: 0, lastWeekKey: thisWeek });
     }
   } catch(e) {
     showToast('⚠ Firebase permission error. Check Firestore rules.');
@@ -457,31 +471,31 @@ let metaDoc = { totalCollected: 0, lastWeekKey: thisWeek };
   }
 })();
 
-onSnapshot(doc(db,'meta','config'), async snap => {
+onSnapshot(doc(db,'meta','config'), snap => {
   if (snap.exists()) metaDoc = snap.data();
   else metaDoc = { totalCollected: 0, lastWeekKey: thisWeek };
   totalCollected = metaDoc.totalCollected || 0;
-
-  const storedWeek = metaDoc.lastWeekKey || '';
-  if (storedWeek && storedWeek !== thisWeek && members.length > 0) {
-    await doWeeklyReset(false);
-  }
-
+  metaLoaded = true;
   renderSummary();
   document.getElementById('weekBadge').textContent = getWeekLabel(thisWeek);
   document.getElementById('weekAmtLabel').textContent = WEEKLY_AMOUNT;
-});
+  checkWeeklyReset();
+}, err => { console.error('meta snapshot error:', err); });
 
 onSnapshot(collection(db,'members'), snap => {
   members = snap.docs.map(d => ({id:d.id, ...d.data()}));
   members.sort((a,b) => (a.createdAt||0) - (b.createdAt||0));
+  membersLoaded = true;
   renderWeekly(); renderSummary();
+  checkWeeklyReset();
 }, err => { console.error('members snapshot error:', err); });
+
 onSnapshot(collection(db,'expenses'), snap => {
   expenses = snap.docs.map(d => ({id:d.id, ...d.data()}));
   expenses.sort((a,b) => (b.createdAt||0) - (a.createdAt||0));
   renderExpenses(); renderSummary();
 }, err => { console.error('expenses snapshot error:', err); });
+
 onSnapshot(collection(db,'activity'), snap => {
   activityLog = snap.docs.map(d => d.data());
   activityLog.sort((a,b) => (b.createdAt||0) - (a.createdAt||0));
